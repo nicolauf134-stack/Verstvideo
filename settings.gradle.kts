@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "VersteckVideo"
-include(":app")
+include(":app", ":bild")
