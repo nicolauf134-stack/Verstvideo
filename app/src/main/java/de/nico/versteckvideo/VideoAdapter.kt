@@ -9,7 +9,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
-/** Kacheln mit Vorschaubild, Länge, Fortschritt und Herz. */
+/** Kacheln mit Vorschaubild, Länge und Herz. */
 class VideoAdapter(
     private val onOpen: (Int) -> Unit,
     private val onLongPress: (Int) -> Unit,
@@ -80,17 +80,10 @@ class VideoAdapter(
         if (dur > 0) {
             h.duration.text = formatTime(dur)
             h.duration.visibility = View.VISIBLE
-            val pos = Library.position(ctx, video.uri)
-            if (pos > 0) {
-                h.progress.progress = (pos * 1000 / dur).toInt().coerceIn(0, 1000)
-                h.progress.visibility = View.VISIBLE
-            } else {
-                h.progress.visibility = View.GONE
-            }
         } else {
             h.duration.visibility = View.GONE
-            h.progress.visibility = View.GONE
         }
+        h.progress.visibility = View.GONE
     }
 
     class Holder(v: View) : RecyclerView.ViewHolder(v) {

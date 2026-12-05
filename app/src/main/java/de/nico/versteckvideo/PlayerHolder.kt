@@ -1,8 +1,6 @@
 package de.nico.versteckvideo
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -11,32 +9,23 @@ import androidx.media3.exoplayer.ExoPlayer
 
 /**
  * Ein einziger Player für Handy, Android-Auto-Medien-App und Auto-Bildschirm.
- * Dadurch läuft der Ton nahtlos weiter, egal wo gerade ein Bild angezeigt wird.
  *
- * Wechsel per Lenkrad/Android Auto (Vor/Zurück) setzt jedes Video an seiner
- * zuletzt gehörten Stelle fort.
+ * Verhalten:
+ * - Jedes Video startet immer von vorne.
+ * - Ist ein Video zu Ende, wiederholt es sich (Dauerschleife).
+ * - Erst "Weiter" (Lenkrad, Android Auto, Wischen) wechselt zum nächsten Video.
+ *   Nach dem letzten Video geht es wieder mit dem ersten los.
  */
 object PlayerHolder {
     private var player: ExoPlayer? = null
-    private var appContext: Context? = null
-    private val handler = Handler(Looper.getMainLooper())
-    private var currentId: String? = null
     private var internalSeek = false
 
     var currentList: String = Library.LIST_ALL
         private set
 
-    private val saver = object : Runnable {
-        override fun run() {
-            savePosition()
-            handler.postDelayed(this, 2_000)
-        }
-    }
-
     fun get(context: Context): ExoPlayer {
         player?.let { return it }
         val app = context.applicationContext
-        appContext = app
         val attrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
@@ -47,53 +36,29 @@ object PlayerHolder {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setSeekBackIncrementMs(30_000)
             .setSeekForwardIncrementMs(30_000)
-            // "Zurück" am Lenkrad = immer vorheriges Video (nicht nur an den Anfang springen)
+            // "Zurück" am Lenkrad = vorheriges Video (nicht nur an den Anfang springen)
             .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
             .build()
+        // Liste im Kreis: "Weiter" ist auch beim letzten Video möglich
+        p.repeatMode = Player.REPEAT_MODE_ALL
         p.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                savePosition()
-                handler.removeCallbacks(saver)
-                if (isPlaying) handler.postDelayed(saver, 2_000)
-            }
-
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                val previous = currentId
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && previous != null) {
-                    Library.savePosition(app, previous, 0L)
-                }
-                currentId = mediaItem?.mediaId
-                val id = currentId ?: return
-                Library.setLast(app, id)
-                // Wechsel von außen (Lenkrad, Android Auto, automatisch): an letzter Stelle weiter
-                if (!internalSeek &&
-                    (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
-                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
-                ) {
-                    val saved = Library.position(app, id)
-                    if (saved > 0) p.seekTo(saved)
-                }
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
-                    currentId?.let { Library.savePosition(app, it, 0L) }
+                mediaItem?.mediaId?.let { Library.setLast(app, it) }
+                // Video ist von selbst zu Ende gelaufen -> dasselbe Video nochmal statt des nächsten
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !internalSeek && p.mediaItemCount > 1) {
+                    val count = p.mediaItemCount
+                    val previous = (p.currentMediaItemIndex - 1 + count) % count
+                    internalSeek = true
+                    try {
+                        p.seekTo(previous, 0L)
+                    } finally {
+                        internalSeek = false
+                    }
                 }
             }
         })
         player = p
         return p
-    }
-
-    fun savePosition() {
-        val p = player ?: return
-        val app = appContext ?: return
-        val id = p.currentMediaItem?.mediaId ?: return
-        if (p.playbackState == Player.STATE_ENDED || internalSeek) return
-        var pos = p.currentPosition
-        val dur = p.duration
-        if (dur != C.TIME_UNSET && dur > 0 && pos > dur - 5_000) pos = 0L
-        Library.savePosition(app, id, pos)
     }
 
     /** Merkt sich, aus welcher Liste gerade gespielt wird (z. B. wenn Android Auto eine Liste lädt). */
@@ -102,22 +67,20 @@ object PlayerHolder {
     }
 
     /**
-     * Spielt Video [index] aus [list]. Ist die Liste schon geladen, wird nur gesprungen
-     * (flüssiger beim Wischen).
+     * Spielt Video [index] aus [list] von vorne. Ist die Liste schon geladen,
+     * wird nur gesprungen (flüssiger beim Wischen).
      */
-    fun play(context: Context, list: String, index: Int, fromStart: Boolean = false) {
+    fun play(context: Context, list: String, index: Int) {
         val p = get(context)
         val items = Library.mediaItems(context, list)
         if (index !in items.indices) return
-        savePosition()
         currentList = list
-        val start = if (fromStart) 0L else Library.position(context, items[index].mediaId)
         internalSeek = true
         try {
             if (sameItems(p, items)) {
-                if (p.currentMediaItemIndex != index || fromStart) p.seekTo(index, start)
+                p.seekTo(index, 0L)
             } else {
-                p.setMediaItems(items, index, start)
+                p.setMediaItems(items, index, 0L)
             }
             if (p.playbackState == Player.STATE_IDLE) p.prepare()
         } finally {
@@ -154,7 +117,6 @@ object PlayerHolder {
             return
         }
         if (p.playbackState == Player.STATE_IDLE) p.prepare()
-        if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
         p.play()
     }
 }

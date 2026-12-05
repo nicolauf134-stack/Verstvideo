@@ -23,7 +23,8 @@ import com.google.common.util.concurrent.ListenableFuture
 /**
  * Medien-App für Android Auto: zwei Reiter (Alle Videos / Favoriten) mit Vorschaubildern.
  * Über diesen Weg läuft der Ton, deshalb funktioniert sie auch während der Fahrt.
- * Lenkradtasten Vor/Zurück = nächstes/vorheriges Video, dazu Tasten für ±30 Sekunden.
+ * Videos laufen in Dauerschleife. Lenkradtasten Vor/Zurück = nächstes/vorheriges Video,
+ * dazu Tasten für ±30 Sekunden.
  */
 @OptIn(UnstableApi::class)
 @Suppress("DEPRECATION")
@@ -68,7 +69,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        PlayerHolder.savePosition()
         session?.player?.pause()
         session?.release()
         session = null
@@ -180,7 +180,7 @@ class PlaybackService : MediaLibraryService() {
             startPositionMs: Long
         ): ListenableFuture<MediaItemsWithStartPosition> {
             val ctx = this@PlaybackService
-            // Ein Video in Android Auto angetippt: passende Liste laden, ab der letzten Stelle
+            // Ein Video in Android Auto angetippt: passende Liste laden, Video von vorne
             if (mediaItems.size == 1) {
                 val id = mediaItems[0].mediaId
                 val list = Library.listOf(ctx, id)
@@ -189,13 +189,13 @@ class PlaybackService : MediaLibraryService() {
                 if (idx >= 0) {
                     PlayerHolder.markList(list)
                     return Futures.immediateFuture(
-                        MediaItemsWithStartPosition(all, idx, Library.position(ctx, id))
+                        MediaItemsWithStartPosition(all, idx, 0L)
                     )
                 }
             }
             val resolved = mediaItems.map { Library.find(ctx, it.mediaId) ?: it }
             return Futures.immediateFuture(
-                MediaItemsWithStartPosition(resolved, startIndex, startPositionMs)
+                MediaItemsWithStartPosition(resolved, startIndex, 0L)
             )
         }
 
@@ -213,7 +213,7 @@ class PlaybackService : MediaLibraryService() {
             val idx = all.indexOfFirst { it.mediaId == last?.uri }.coerceAtLeast(0)
             PlayerHolder.markList(list)
             return Futures.immediateFuture(
-                MediaItemsWithStartPosition(all, idx, Library.position(ctx, all[idx].mediaId))
+                MediaItemsWithStartPosition(all, idx, 0L)
             )
         }
     }
