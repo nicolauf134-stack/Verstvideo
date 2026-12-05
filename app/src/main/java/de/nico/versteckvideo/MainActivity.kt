@@ -11,35 +11,37 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.CheckBox
-import android.widget.ListView
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.OptIn
 import androidx.car.app.connection.CarConnection
 import androidx.core.content.ContextCompat
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 
-@OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
 
-    private lateinit var playerView: PlayerView
-    private lateinit var overlay: TextView
-    private lateinit var listView: ListView
+    private lateinit var grid: RecyclerView
+    private lateinit var empty: TextView
     private lateinit var folderText: TextView
     private lateinit var status: TextView
     private lateinit var subfolders: CheckBox
+    private lateinit var tabAll: TextView
+    private lateinit var tabFav: TextView
+    private lateinit var autoBanner: TextView
+    private lateinit var continueCard: View
+    private lateinit var adapter: VideoAdapter
+
     private var controllerFuture: ListenableFuture<MediaController>? = null
-    private var projecting = false
-    private var started = false
+    private var currentTab = Library.LIST_ALL
     private var scanning = false
     private var openBrowserWhenAllowed = false
 
@@ -59,17 +61,39 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        playerView = findViewById(R.id.playerView)
-        overlay = findViewById(R.id.overlay)
-        listView = findViewById(R.id.list)
+        grid = findViewById(R.id.grid)
+        empty = findViewById(R.id.empty)
         folderText = findViewById(R.id.folderText)
         status = findViewById(R.id.status)
         subfolders = findViewById(R.id.subfolders)
+        tabAll = findViewById(R.id.tabAll)
+        tabFav = findViewById(R.id.tabFav)
+        autoBanner = findViewById(R.id.autoBanner)
+        continueCard = findViewById(R.id.continueCard)
 
-        findViewById<Button>(R.id.pickButton).setOnClickListener {
+        // Raster: 2 Spalten am Handy, mehr bei breiten Bildschirmen
+        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
+        val span = maxOf(2, (widthDp / 180).toInt())
+        adapter = VideoAdapter(
+            onOpen = { pos -> openPlayer(currentTab, pos) },
+            onLongPress = { pos -> askFromStart(pos) },
+            onFavorite = { pos ->
+                adapter.items.getOrNull(pos)?.let { v -> FavActions.toggle(this, v) { refresh() } }
+            }
+        )
+        adapter.spanCount = span
+        grid.layoutManager = GridLayoutManager(this, span)
+        grid.setHasFixedSize(true)
+        grid.setItemViewCacheSize(24)
+        grid.adapter = adapter
+
+        findViewById<ImageButton>(R.id.pickButton).setOnClickListener {
             if (hasFileAccess()) openBrowser() else requestFileAccess()
         }
-        findViewById<Button>(R.id.rescanButton).setOnClickListener { startRescan() }
+        findViewById<ImageButton>(R.id.rescanButton).setOnClickListener { startRescan() }
+
+        tabAll.setOnClickListener { selectTab(Library.LIST_ALL) }
+        tabFav.setOnClickListener { selectTab(Library.LIST_FAV) }
 
         subfolders.isChecked = Library.includeSubfolders(this)
         subfolders.setOnCheckedChangeListener { _, checked ->
@@ -77,70 +101,110 @@ class MainActivity : ComponentActivity() {
             startRescan()
         }
 
-        listView.setOnItemClickListener { _, _, position, _ ->
-            PlayerHolder.playIndex(this, position)
-        }
-        listView.setOnItemLongClickListener { _, _, position, _ ->
-            val video = Library.videos(this).getOrNull(position)
-            if (video != null) {
-                AlertDialog.Builder(this)
-                    .setTitle(video.title)
-                    .setMessage("Von vorne abspielen?")
-                    .setPositiveButton("Von vorne") { _, _ ->
-                        Library.savePosition(this, video.uri, 0L)
-                        PlayerHolder.playIndex(this, position)
-                    }
-                    .setNegativeButton("Abbrechen", null)
-                    .show()
-            }
-            true
+        continueCard.setOnClickListener {
+            val last = Library.lastVideo(this) ?: return@setOnClickListener
+            val list = Library.listOf(this, last.uri)
+            val idx = Library.videos(this, list).indexOfFirst { it.uri == last.uri }
+            if (idx >= 0) openPlayer(list, idx)
         }
 
-        // Ist Android Auto verbunden, gehört das Bild dem Auto-Display (nur im Stand).
         CarConnection(this).type.observe(this) { type ->
-            projecting = type == CarConnection.CONNECTION_TYPE_PROJECTION
-            updatePlayerView()
+            autoBanner.visibility =
+                if (type == CarConnection.CONNECTION_TYPE_PROJECTION) View.VISIBLE else View.GONE
         }
 
         requestOtherPermissions()
-        refreshList()
+        refresh()
+        // Vorschaubilder im Hintergrund vorbereiten (auch für Android Auto)
+        if (hasFileAccess()) prefetchThumbs()
     }
 
     override fun onStart() {
         super.onStart()
-        started = true
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync()
-        updatePlayerView()
     }
 
     override fun onResume() {
         super.onResume()
-        // Zurück aus den Einstellungen "Zugriff auf alle Dateien"
         if (openBrowserWhenAllowed && hasFileAccess()) {
             openBrowserWhenAllowed = false
             openBrowser()
         }
-        refreshList()
+        refresh()
     }
 
     override fun onStop() {
-        started = false
-        playerView.player = null
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         super.onStop()
     }
 
-    private fun updatePlayerView() {
-        if (!started) return
-        if (projecting) {
-            playerView.player = null
-            overlay.visibility = View.VISIBLE
-        } else {
-            playerView.player = PlayerHolder.get(this)
-            overlay.visibility = View.GONE
+    // ---------- Anzeige ----------
+
+    private fun selectTab(tab: String) {
+        if (currentTab == tab) return
+        currentTab = tab
+        refresh()
+        grid.scrollToPosition(0)
+    }
+
+    private fun refresh() {
+        val all = Library.all(this)
+        val favs = Library.favorites(this)
+        tabAll.text = "Alle  ${all.size}"
+        tabFav.text = "♥ Favoriten  ${favs.size}"
+        tabAll.setBackgroundResource(if (currentTab == Library.LIST_ALL) R.drawable.chip_selected else R.drawable.chip_normal)
+        tabFav.setBackgroundResource(if (currentTab == Library.LIST_FAV) R.drawable.chip_selected else R.drawable.chip_normal)
+
+        val folder = Library.folder(this)
+        folderText.text = if (folder == null) "Noch kein Ordner gewählt"
+        else "📂 " + folder.removePrefix(storageRoot().absolutePath).ifEmpty { "/" }
+
+        val list = if (currentTab == Library.LIST_FAV) favs else all
+        adapter.submit(list)
+        empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+        empty.text = when {
+            folder == null -> "Tippe oben rechts auf den Ordner, um deinen (versteckten) Video-Ordner auszuwählen."
+            currentTab == Library.LIST_FAV -> "Noch keine Favoriten.\n\nÖffne ein Video und tippe auf das Herz – es wird dann in den Ordner „.Favoriten“ kopiert."
+            else -> "Keine Videos gefunden.\n\nTippe auf ↻ zum Neu-Einlesen. Von einer Tresor-App verschlüsselte Dateien kann keine App abspielen."
         }
+        updateContinueCard()
+    }
+
+    private fun updateContinueCard() {
+        val last = Library.lastVideo(this)
+        if (last == null) {
+            continueCard.visibility = View.GONE
+            return
+        }
+        continueCard.visibility = View.VISIBLE
+        findViewById<TextView>(R.id.continueTitle).text = last.title
+        val thumb = findViewById<ImageView>(R.id.continueThumb)
+        Thumbs.load(this, last.path) { thumb.setImageBitmap(it) }
+        val dur = Thumbs.duration(this, last.path)
+        val pos = Library.position(this, last.uri)
+        findViewById<ProgressBar>(R.id.continueProgress).progress =
+            if (dur > 0) (pos * 1000 / dur).toInt().coerceIn(0, 1000) else 0
+    }
+
+    private fun openPlayer(list: String, index: Int) {
+        startActivity(
+            Intent(this, PlayerActivity::class.java)
+                .putExtra(PlayerActivity.EXTRA_LIST, list)
+                .putExtra(PlayerActivity.EXTRA_INDEX, index)
+        )
+    }
+
+    private fun askFromStart(pos: Int) {
+        val video = adapter.items.getOrNull(pos) ?: return
+        AlertDialog.Builder(this)
+            .setTitle(video.title)
+            .setItems(arrayOf("▶  Weiterschauen", "⏮  Von vorne abspielen")) { _, which ->
+                if (which == 1) Library.savePosition(this, video.uri, 0L)
+                openPlayer(currentTab, pos)
+            }
+            .show()
     }
 
     // ---------- Dateizugriff ----------
@@ -159,9 +223,9 @@ class MainActivity : ComponentActivity() {
             AlertDialog.Builder(this)
                 .setTitle("Zugriff auf Dateien")
                 .setMessage(
-                    "Damit die App auch versteckte Ordner und Dateien ohne Endung lesen kann, " +
-                        "braucht sie „Zugriff auf alle Dateien“. Sie liest die Videos nur, " +
-                        "sie verändert oder löscht nichts."
+                    "Damit die App versteckte Ordner und Dateien ohne Endung lesen und Favoriten " +
+                        "speichern kann, braucht sie „Zugriff auf alle Dateien“. Originale werden " +
+                        "nie verändert oder gelöscht."
                 )
                 .setPositiveButton("Erlauben") { _, _ ->
                     try {
@@ -178,7 +242,9 @@ class MainActivity : ComponentActivity() {
                 .setNegativeButton("Abbrechen") { _, _ -> openBrowserWhenAllowed = false }
                 .show()
         } else {
-            askStorage.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
+            askStorage.launch(
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            )
         }
     }
 
@@ -197,7 +263,8 @@ class MainActivity : ComponentActivity() {
             dir.listFiles()
         } catch (e: Exception) {
             null
-        } ?: emptyArray()).filter { it.isDirectory }.sortedBy { it.name.lowercase() }
+        } ?: emptyArray()).filter { it.isDirectory && it.name != Library.FAV_DIR_NAME }
+            .sortedBy { it.name.lowercase() }
 
         val labels = ArrayList<String>()
         val targets = ArrayList<File>()
@@ -237,24 +304,25 @@ class MainActivity : ComponentActivity() {
         val app = applicationContext
         Thread {
             val list = Library.rescan(app)
+            Library.favorites(app)
             runOnUiThread {
                 scanning = false
-                refreshList()
-                status.text = if (list.isEmpty()) {
-                    "Keine Videos gefunden. Falls die Dateien von einer Tresor-App verschlüsselt sind, kann keine App sie abspielen."
-                } else {
-                    "${list.size} Videos gefunden · Tippen = abspielen · Lange drücken = von vorne"
-                }
+                status.text = if (list.isEmpty()) "" else "${list.size} Videos · Vorschaubilder werden erstellt …"
+                refresh()
+                prefetchThumbs()
             }
         }.start()
     }
 
-    private fun refreshList() {
-        val folder = Library.folder(this)
-        folderText.text = if (folder == null) "Noch kein Ordner gewählt"
-        else "Ordner: " + folder.removePrefix(storageRoot().absolutePath).ifEmpty { "/" }
-        val titles = Library.videos(this).map { it.title }
-        listView.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, titles)
+    private fun prefetchThumbs() {
+        val paths = (Library.all(this) + Library.favorites(this)).map { it.path }
+        if (paths.isEmpty()) return
+        Thumbs.prefetch(this, paths) {
+            if (!isDestroyed) {
+                status.text = ""
+                adapter.notifyItemRangeChanged(0, adapter.itemCount)
+            }
+        }
     }
 
     private fun requestOtherPermissions() {
