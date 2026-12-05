@@ -15,10 +15,12 @@ import android.widget.CheckBox
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.car.app.connection.CarConnection
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.GridLayoutManager
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var tabFav: TextView
     private lateinit var autoBanner: TextView
     private lateinit var continueCard: View
+    private lateinit var bildBanner: TextView
     private lateinit var adapter: VideoAdapter
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -69,6 +72,8 @@ class MainActivity : ComponentActivity() {
         tabFav = findViewById(R.id.tabFav)
         autoBanner = findViewById(R.id.autoBanner)
         continueCard = findViewById(R.id.continueCard)
+        bildBanner = findViewById(R.id.bildBanner)
+        bildBanner.setOnClickListener { installBild() }
 
         // Raster: 2 Spalten am Handy, mehr bei breiten Bildschirmen
         val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
@@ -171,6 +176,54 @@ class MainActivity : ComponentActivity() {
             else -> "Keine Videos gefunden.\n\nTippe auf ↻ zum Neu-Einlesen. Von einer Tresor-App verschlüsselte Dateien kann keine App abspielen."
         }
         updateContinueCard()
+        bildBanner.visibility = if (isBildInstalled()) View.GONE else View.VISIBLE
+    }
+
+    // ---------- Zusatz-App "VersteckVideo Bild" ----------
+
+    private fun isBildInstalled(): Boolean = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(BILD_PACKAGE, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    /** Packt die mitgelieferte Zusatz-App aus und öffnet den Installations-Dialog. */
+    private fun installBild() {
+        if (!packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(
+                this, "Bitte „Apps installieren“ für VersteckVideo erlauben und danach nochmal tippen.",
+                Toast.LENGTH_LONG
+            ).show()
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            )
+            return
+        }
+        val app = applicationContext
+        Thread {
+            val dir = File(cacheDir, "apk").apply { mkdirs() }
+            val out = File(dir, "bild.apk")
+            val ok = try {
+                assets.open("bild.apk").use { input -> out.outputStream().use { input.copyTo(it) } }
+                true
+            } catch (e: Exception) {
+                false
+            }
+            runOnUiThread {
+                if (!ok) {
+                    Toast.makeText(app, "Zusatz-App ist in diesem Build nicht enthalten.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", out)
+                startActivity(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }.start()
     }
 
     private fun updateContinueCard() {
@@ -326,5 +379,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val CAR_SPEED = "com.google.android.gms.permission.CAR_SPEED"
+        const val BILD_PACKAGE = "de.nico.versteckvideo.bild"
     }
 }

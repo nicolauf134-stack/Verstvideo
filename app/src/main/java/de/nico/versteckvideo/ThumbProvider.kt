@@ -51,6 +51,7 @@ class ThumbProvider : ContentProvider() {
         private val KEY = Regex("[0-9a-f]{32}")
         private val ALLOWED = setOf(
             "com.google.android.projection.gearhead", // Android Auto
+            "de.nico.versteckvideo.bild", // Zusatz-App fürs Bild im Auto
             "com.google.android.gms",
             "com.google.android.apps.automotive.templates.host",
             "com.android.systemui"
