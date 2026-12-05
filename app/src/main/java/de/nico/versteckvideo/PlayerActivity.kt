@@ -21,7 +21,7 @@ import androidx.viewpager2.widget.ViewPager2
 
 /**
  * Vollbild-Player zum Durchwischen (hoch/runter = nächstes/vorheriges Video).
- * Herz = Favorit (Kopie in ".Favoriten").
+ * Jedes Video läuft in Dauerschleife. Herz = Favorit (Kopie in ".Favoriten").
  */
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
@@ -31,14 +31,22 @@ class PlayerActivity : ComponentActivity() {
     private var videos: List<Library.Video> = emptyList()
     private var attached: PlayerView? = null
     private var projecting = false
+    private var syncing = false
     private val player by lazy { PlayerHolder.get(this) }
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            // Wechsel per Lenkrad/Benachrichtigung: Seite mitziehen
+            // Automatisches Ende = Dauerschleife, Seite bleibt stehen
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
+            // Wechsel per Lenkrad/Benachrichtigung: Seite mitziehen (ohne neu zu starten)
             val id = mediaItem?.mediaId ?: return
             val idx = videos.indexOfFirst { it.uri == id }
-            if (idx >= 0 && idx != pager.currentItem) pager.setCurrentItem(idx, false)
+            if (idx >= 0 && idx != pager.currentItem) {
+                syncing = true
+                pager.setCurrentItem(idx, false)
+                syncing = false
+                pager.post { attachToCurrent() }
+            }
         }
     }
 
@@ -58,7 +66,7 @@ class PlayerActivity : ComponentActivity() {
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 findViewById<View>(R.id.hint).visibility = View.GONE
-                startAt(position)
+                if (!syncing) startAt(position)
             }
         })
 
@@ -84,7 +92,6 @@ class PlayerActivity : ComponentActivity() {
         player.removeListener(playerListener)
         attached?.player = null
         attached = null
-        PlayerHolder.savePosition()
         super.onStop()
     }
 

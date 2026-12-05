@@ -14,7 +14,6 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.ImageButton
 import android.widget.ImageView
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,7 +75,9 @@ class MainActivity : ComponentActivity() {
         val span = maxOf(2, (widthDp / 180).toInt())
         adapter = VideoAdapter(
             onOpen = { pos -> openPlayer(currentTab, pos) },
-            onLongPress = { pos -> askFromStart(pos) },
+            onLongPress = { pos ->
+                adapter.items.getOrNull(pos)?.let { v -> FavActions.toggle(this, v) { refresh() } }
+            },
             onFavorite = { pos ->
                 adapter.items.getOrNull(pos)?.let { v -> FavActions.toggle(this, v) { refresh() } }
             }
@@ -182,10 +183,6 @@ class MainActivity : ComponentActivity() {
         findViewById<TextView>(R.id.continueTitle).text = last.title
         val thumb = findViewById<ImageView>(R.id.continueThumb)
         Thumbs.load(this, last.path) { thumb.setImageBitmap(it) }
-        val dur = Thumbs.duration(this, last.path)
-        val pos = Library.position(this, last.uri)
-        findViewById<ProgressBar>(R.id.continueProgress).progress =
-            if (dur > 0) (pos * 1000 / dur).toInt().coerceIn(0, 1000) else 0
     }
 
     private fun openPlayer(list: String, index: Int) {
@@ -194,17 +191,6 @@ class MainActivity : ComponentActivity() {
                 .putExtra(PlayerActivity.EXTRA_LIST, list)
                 .putExtra(PlayerActivity.EXTRA_INDEX, index)
         )
-    }
-
-    private fun askFromStart(pos: Int) {
-        val video = adapter.items.getOrNull(pos) ?: return
-        AlertDialog.Builder(this)
-            .setTitle(video.title)
-            .setItems(arrayOf("▶  Weiterschauen", "⏮  Von vorne abspielen")) { _, which ->
-                if (which == 1) Library.savePosition(this, video.uri, 0L)
-                openPlayer(currentTab, pos)
-            }
-            .show()
     }
 
     // ---------- Dateizugriff ----------
