@@ -1,20 +1,26 @@
 # VersteckVideo
 
-Spielt Videos aus einem versteckten Ordner ab, am Handy und in Android Auto. Das Bild läuft nur im Stand, der Ton auch während der Fahrt. Mit den Lenkradtasten springst du zum nächsten bzw. vorherigen Video.
+Spielt Videos aus einem (versteckten) Ordner ab, am Handy und in Android Auto.
 
-## So funktioniert es
-- **Ordner wählen:** Die Auswahl zeigt auch versteckte Ordner (🔒, Name beginnt mit einem Punkt). Optional werden die Unterordner mit eingelesen.
-- **Erkennung:** Videos werden an der Endung erkannt oder, bei Dateien ohne Endung, am Dateiinhalt (MP4/MOV/3GP, MKV/WebM, AVI, TS, FLV …). Die Dateien werden nur gelesen, nie verändert.
-- **Im Auto gibt es zwei Einträge:**
-  - **VersteckVideo** (Medien-App): Liste und Ton, auch während der Fahrt. Lenkradtasten Vor/Zurück wechseln das Video.
-  - **VersteckVideo Bild**: Das Video mit Bild, aber nur, wenn das Auto etwa 10 Sekunden steht.
-- Die App merkt sich, wo du in jedem Video warst. Lange drücken auf ein Video spielt es von vorne.
+## Funktionen
+- **Kachel-Ansicht mit Vorschaubildern**, Videolänge und Fortschrittsbalken. Oben eine Karte „Weiterschauen“.
+- **Durchwischen:** Video antippen öffnet den Vollbild-Player. Hoch/runter wischen = nächstes/vorheriges Video.
+- **Favoriten:** Herz antippen kopiert das Video in den Unterordner `.Favoriten` (versteckt, nicht in der Galerie). Das Original bleibt unverändert. Herz erneut = Kopie löschen.
+- **Ordner-Auswahl** zeigt auch versteckte Ordner (🔒). Videos ohne Dateiendung werden am Inhalt erkannt.
+- Jedes Video läuft dort weiter, wo du aufgehört hast.
+
+## Android Auto
+- **VersteckVideo** (Medien-App): Reiter „Alle Videos“ und „Favoriten“ mit Vorschaubildern. Läuft auch während der Fahrt (nur Ton).
+  - Lenkrad Vor/Zurück = nächstes/vorheriges Video (jeweils an der letzten Stelle).
+  - Zusätzliche Tasten ±30 Sekunden im Player.
+- **VersteckVideo Bild**: Das Video mit Bild, aber nur, wenn das Auto etwa 10 Sekunden steht (Tacho oder GPS). Beim Losfahren wird das Bild sofort schwarz, der Ton läuft weiter.
 
 ## Grenzen
-- Dateien, die eine Tresor-App **verschlüsselt** hat, kann keine andere App abspielen.
-- Ordner unter `Android/data` sind seit Android 11 für andere Apps gesperrt.
+- Von einer Tresor-App verschlüsselte Dateien kann keine App abspielen.
+- Ordner unter `Android/data` sind seit Android 11 gesperrt.
+- Den Bild-Teil kann Google mit einem Android-Auto-Update blockieren. Der Ton-Teil ist offiziell unterstützt.
 
 ## Installieren
-1. Unter **Actions** den letzten grünen Lauf öffnen, **VersteckVideo-APK** herunterladen, entpacken und `app-debug.apk` installieren.
-2. In der App auf **Ordner wählen** tippen und **„Zugriff auf alle Dateien“** erlauben. Außerdem Standort, Benachrichtigungen und gegebenenfalls „Fahrzeugdaten“ erlauben.
-3. In Android Auto unter Entwicklereinstellungen **Unbekannte Quellen** einschalten (ist bei dir für AutoVideo schon erledigt).
+1. Unter **Actions** den letzten grünen Lauf öffnen, **VersteckVideo-APK** laden, entpacken, `app-debug.apk` installieren (über die alte Version drüber).
+2. In der App oben rechts auf 📁 tippen und „Zugriff auf alle Dateien“ erlauben.
+3. Android Auto: Entwicklereinstellungen → **Unbekannte Quellen** an.
