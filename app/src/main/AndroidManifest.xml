@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Videos aus beliebigen (auch versteckten) Ordnern lesen -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -20,7 +21,7 @@
         android:label="VersteckVideo"
         android:icon="@android:drawable/ic_media_play"
         android:requestLegacyExternalStorage="true"
-        android:theme="@android:style/Theme.Material.Light.DarkActionBar">
+        android:theme="@style/AppTheme">
 
         <meta-data
             android:name="com.google.android.gms.car.application"
@@ -38,6 +39,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".PlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:exported="false"
+            android:theme="@style/PlayerTheme" />
+
+        <!-- Vorschaubilder für Android Auto (nur Android Auto / System dürfen lesen) -->
+        <provider
+            android:name=".ThumbProvider"
+            android:authorities="${applicationId}.thumbs"
+            android:exported="true" />
 
         <!-- Medien-App in Android Auto: Liste + Ton, auch während der Fahrt -->
         <service
