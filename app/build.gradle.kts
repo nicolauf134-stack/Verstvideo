@@ -11,11 +11,24 @@ android {
         applicationId = "de.nico.versteckvideo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
+    }
+
+    signingConfigs {
+        create("fest") {
+            storeFile = rootProject.extra["signingFile"] as File
+            storePassword = "versteck123"
+            keyAlias = "versteckvideo"
+            keyPassword = "versteck123"
+            storeType = "PKCS12"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("fest")
+        }
         release {
             isMinifyEnabled = false
         }
@@ -41,4 +54,18 @@ dependencies {
     // Android Auto Car App Library (Bildschirm im Auto + Tacho-Geschwindigkeit)
     implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.car.app:app-projected:1.4.0")
+}
+
+// Die Zusatz-App "VersteckVideo Bild" wird mitgebaut und in die Haupt-App gepackt,
+// damit sie sich am Handy mit einem Tipp installieren lässt.
+val bildAssetsDir: File = layout.buildDirectory.dir("generated/bildAssets").get().asFile
+val copyBildApk = tasks.register<Copy>("copyBildApk") {
+    dependsOn(":bild:assembleDebug")
+    from(rootProject.file("bild/build/outputs/apk/debug/bild-debug.apk"))
+    into(bildAssetsDir)
+    rename { "bild.apk" }
+}
+android.sourceSets.getByName("main").assets.srcDir(bildAssetsDir)
+tasks.configureEach {
+    if (name == "preBuild") dependsOn(copyBildApk)
 }
