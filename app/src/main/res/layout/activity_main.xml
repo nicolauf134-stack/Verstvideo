@@ -73,7 +73,7 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
-    <!-- Weiterschauen -->
+    <!-- Zuletzt gespielt -->
     <LinearLayout
         android:id="@+id/continueCard"
         android:layout_width="match_parent"
@@ -105,7 +105,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Weiterschauen"
+                android:text="Zuletzt gespielt"
                 android:textColor="@color/accent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -119,14 +119,6 @@
                 android:textColor="@color/text"
                 android:textSize="15sp" />
 
-            <ProgressBar
-                android:id="@+id/continueProgress"
-                style="@android:style/Widget.ProgressBar.Horizontal"
-                android:layout_width="match_parent"
-                android:layout_height="3dp"
-                android:layout_marginTop="6dp"
-                android:max="1000"
-                android:progressDrawable="@drawable/progress_track" />
         </LinearLayout>
 
         <ImageView

@@ -3,15 +3,15 @@
 Spielt Videos aus einem (versteckten) Ordner ab, am Handy und in Android Auto.
 
 ## Funktionen
-- **Kachel-Ansicht mit Vorschaubildern**, Videolänge und Fortschrittsbalken. Oben eine Karte „Weiterschauen“.
+- **Kachel-Ansicht mit Vorschaubildern** und Videolänge. Oben eine Karte „Zuletzt gespielt“.
 - **Durchwischen:** Video antippen öffnet den Vollbild-Player. Hoch/runter wischen = nächstes/vorheriges Video.
-- **Favoriten:** Herz antippen kopiert das Video in den Unterordner `.Favoriten` (versteckt, nicht in der Galerie). Das Original bleibt unverändert. Herz erneut = Kopie löschen.
+- **Favoriten:** Herz antippen (oder Kachel lange drücken) kopiert das Video in den Unterordner `.Favoriten` (versteckt, nicht in der Galerie). Das Original bleibt unverändert. Herz erneut = Kopie löschen.
 - **Ordner-Auswahl** zeigt auch versteckte Ordner (🔒). Videos ohne Dateiendung werden am Inhalt erkannt.
-- Jedes Video läuft dort weiter, wo du aufgehört hast.
+- **Dauerschleife:** Jedes Video startet von vorne und wiederholt sich am Ende, bis du zum nächsten wechselst.
 
 ## Android Auto
 - **VersteckVideo** (Medien-App): Reiter „Alle Videos“ und „Favoriten“ mit Vorschaubildern. Läuft auch während der Fahrt (nur Ton).
-  - Lenkrad Vor/Zurück = nächstes/vorheriges Video (jeweils an der letzten Stelle).
+  - Videos laufen in Dauerschleife. Lenkrad Vor/Zurück = nächstes/vorheriges Video (immer von vorne).
   - Zusätzliche Tasten ±30 Sekunden im Player.
 - **VersteckVideo Bild**: Das Video mit Bild, aber nur, wenn das Auto etwa 10 Sekunden steht (Tacho oder GPS). Beim Losfahren wird das Bild sofort schwarz, der Ton läuft weiter.
 
